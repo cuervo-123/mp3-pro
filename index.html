@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Salsa Player · MP3 individual + Importador (M3U/CSV/JSON)</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0b0f17; --fg:#e9eef5; --panel:#111826; --line:#233044; --accent:#1f9d57; --warn:#a84c32;
+    --muted:#9fb0c7; --muted2:#7f90a7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial}
+  header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  h1{font-size:18px;margin:0;font-weight:800}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+  main{display:grid;grid-template-columns:340px 1fr;gap:16px;max-width:1200px;margin:0 auto;padding:16px}
+  aside{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:70vh}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px;border-bottom:1px solid var(--line)}
+  .tools button,.tools label{background:#151c2a;border:1px solid var(--line);color:var(--fg);padding:8px 10px;border-radius:10px;cursor:pointer}
+  .tools input[type=file]{display:none}
+  .tools .toggle{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+  .dropzone{margin:12px;border:1px dashed var(--line);border-radius:12px;padding:10px;text-align:center;color:var(--muted2)}
+  .search{padding:10px 12px;border-bottom:1px solid var(--line)}
+  .search input{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0f1522;color:var(--fg)}
+  .list{overflow:auto}
+  .empty{padding:16px;color:var(--muted2);text-align:center}
+  .song{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #101826;cursor:pointer}
+  .song:hover{background:#111a2a}
+  .song.active{background:#0f2330}
+  .cover{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);object-fit:cover;background:#0a0f17}
+  .meta{display:flex;flex-direction:column;min-width:0}
+  .title{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .author{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tags{margin-left:auto;font-size:11px;color:var(--muted2)}
+  .player{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto}
+  .now{display:grid;grid-template-columns:160px 1fr;gap:16px;padding:16px;border-bottom:1px solid var(--line)}
+  .now .bigcover{width:100%;aspect-ratio:1;border-radius:14px;border:1px solid var(--line);object-fit:cover;background:#0a0f17}
+  .now .info{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .now .title{font-size:20px}
+  .now .author{font-size:13px}
+  .controls{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
+  .controls button{background:#151c2a;border:1px solid var(--line);color:var(--fg);padding:10px 12px;border-radius:12px;cursor:pointer}
+  .controls .grow{flex:1}
+  .bar{display:flex;align-items:center;gap:10px;padding:10px 16px}
+  .bar input[type=range]{flex:1}
+  .pill{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .tabs{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--line)}
+  .tab{padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#0f1522;cursor:pointer;font-size:12px}
+  .tab.active{background:#142033}
+  footer{padding:8px 16px;color:var(--muted);text-align:center}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .fav{color:#ffd166}
+  .warn{color:#ff6b6b}
+  .hint{font-size:12px;color:var(--muted2)}
+</style>
+</head>
+<body>
+  <header>
+    <h1>🎷 Salsa Player</h1>
+    <span class="badge">MP3 individual + M3U/CSV/JSON · Favoritos · Export JSON</span>
+  </header>
+
+  <main>
+    <aside>
+      <div class="tools">
+        <label>📥 Cargar MP3(s)
+          <input id="mp3Input" type="file" accept=".mp3" multiple />
+        </label>
+        <label>📥 Cargar M3U/CSV/JSON
+          <input id="fileInput" type="file" accept=".m3u,.m3u8,.csv,.json" />
+        </label>
+        <button id="btnExport">💾 Exportar JSON</button>
+        <button id="btnClear">🧹 Limpiar lista</button>
+        <div class="toggle">
+          <input type="checkbox" id="chkAlfa" />
+          <label for="chkAlfa">+ Catálogo Alfa (GET)</label>
+        </div>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        Arrastra aquí tus <b>MP3</b> o archivos <b>M3U/CSV/JSON</b>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="all">Todos</button>
+        <button class="tab" data-tab="favs">Favoritos</button>
+      </div>
+
+      <div class="search">
+        <input id="q" placeholder="Buscar (título, autor, álbum, grupo)..." />
+      </div>
+      <div class="list" id="songList"><div class="empty">Sin canciones aún. Importa tus MP3 o activa el catálogo Alfa.</div></div>
+    </aside>
+
+    <section class="player">
+      <div class="now">
+        <img class="bigcover" id="bigCover" alt="Cover" />
+        <div class="info">
+          <div class="row">
+            <div class="title" id="nowTitle">—</div>
+            <button id="btnFav" title="Agregar a favoritos">★</button>
+          </div>
+          <div class="author" id="nowAuthor">—</div>
+          <div class="row">
+            <span class="pill" id="nowAlbum">Álbum: —</span>
+            <span class="pill" id="nowGroup">Grupo: —</span>
+          </div>
+          <div class="row actions">
+            <button id="prevBtn">⏮️ Anterior</button>
+            <button id="playBtn">▶️/⏸️</button>
+            <button id="nextBtn">⏭️ Siguiente</button>
+            <button id="btnShuffle" title="Aleatorio">🔀</button>
+            <button id="btnRepeat" title="Repetir">🔁</button>
+            <span class="hint">Espacio: play/pausa · ←/→: anterior/siguiente</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bar">
+        <span id="curTime">0:00</span>
+        <input type="range" id="seek" min="0" max="100" value="0" />
+        <span id="durTime">0:00</span>
+        <div class="grow"></div>
+        <span>🔊</span>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="1" />
+      </div>
+
+      <audio id="audio" crossorigin="anonymous"></audio>
+
+      <footer>Hecho con ❤️ para ti, Julian. Guardado local: <span id="countInfo">0</span> canciones.</footer>
+    </section>
+  </main>
+
+<script>
+/* =========================
+   Utilidades generales
+========================= */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const byId = id => document.getElementById(id);
+
+function safe(str){ return (str ?? '').toString().trim(); }
+function timeFmt(sec=0){
+  sec = Math.max(0, Math.floor(sec));
+  const m = Math.floor(sec/60), s = sec%60;
+  return `${m}:${s.toString().padStart(2,'0')}`;
+}
+function stripExt(name){ return name.replace(/\.[^.]+$/, ''); }
+function hashId({title,author,url}){
+  const base = `${safe(title)}|${safe(author)}|${safe(url)}`;
+  let h=0; for(let i=0;i<base.length;i++){ h = (h<<5) - h + base.charCodeAt(i); h|=0; }
+  return 'S'+Math.abs(h);
+}
+
+/* =========================
+   Estado
+========================= */
+let CATALOG = [];           // canciones normalizadas
+let VIEW = 'all';           // all | favs
+let INDEX = -1;
+let SHUFFLE = false;
+let REPEAT = false;
+
+const LS_KEY = 'salsaCatalog';
+const LS_FAV = 'salsaFavs';
+
+const blobUrls = new Set(); // para revocar URLs locales cuando limpiemos
+
+/* =========================
+   Normalizador a Song
+========================= */
+function toSong(obj){
+  // Map a {title, album, author, audio:{url}, image:{url}, group?}
+  const title = obj.title ?? obj.name ?? obj.track ?? 'Sin título';
+  const author = obj.author ?? obj.artist ?? obj.creator ?? 'Desconocido';
+  const album = obj.album ?? obj.record ?? '';
+  const group = obj.group ?? obj.category ?? obj['group-title'] ?? '';
+  const audioUrl = obj.audio?.url ?? obj.url ?? obj.stream ?? obj.src ?? '';
+  const imageUrl = obj.image?.url ?? obj.logo ?? obj.poster ?? '';
+
+  const song = {
+    title: safe(title),
+    author: safe(author),
+    album: safe(album),
+    group: safe(group),
+    audio: { url: safe(audioUrl), id: obj.audio?.id ?? '', filename: obj.audio?.filename ?? '' },
+    image: { url: safe(imageUrl), id: obj.image?.id ?? '', filename: obj.image?.filename ?? '' }
+  };
+  song.id = hashId({title:song.title, author:song.author, url:song.audio.url});
+  return song;
+}
+
+/* =========================
+   Lectura ID3v1 (simple)
+   - Lee últimos 128 bytes y extrae TAG
+   - Campos: title(30), artist(30), album(30)
+========================= */
+async function readID3v1(file){
+  if(file.size < 128) return null;
+  const tail = await file.slice(file.size-128, file.size).arrayBuffer();
+  const bytes = new Uint8Array(tail);
+  if(String.fromCharCode(bytes[0],bytes[1],bytes[2]) !== 'TAG') return null;
+  function text(start, len){
+    const sub = bytes.slice(start, start+len);
+    return new TextDecoder('latin1').decode(sub).replace(/\0+$/,'').trim();
+  }
+  return {
+    title: text(3,30),
+    artist: text(33,30),
+    album: text(63,30),
+  };
+}
+
+/* =========================
+   MP3: convertir File -> Song
+========================= */
+async function mp3FileToSong(file){
+  // Intentar ID3v1
+  let t = await readID3v1(file).catch(()=>null);
+  const title = safe(t?.title) || stripExt(file.name);
+  const author = safe(t?.artist) || 'Desconocido';
+  const album = safe(t?.album) || '';
+  const url = URL.createObjectURL(file);
+  blobUrls.add(url);
+  // Sin portada embebida en ID3v1; podríamos agregar luego selección manual
+  return toSong({
+    title, author, album,
+    audio: { url, id: '', filename: file.name },
+    image: { url: '' }
+  });
+}
+
+/* =========================
+   Parsers (M3U / CSV / JSON)
+========================= */
+
+// --- Streaming reader para archivos grandes ---
+async function* readFileByChunks(file, chunkSize=1024*1024){ // 1MB
+  let offset=0;
+  const decoder = new TextDecoder('utf-8');
+  while(offset < file.size){
+    const blob = file.slice(offset, offset+chunkSize);
+    const buf = await blob.arrayBuffer();
+    yield decoder.decode(buf, {stream:true});
+    offset += chunkSize;
+  }
+}
+
+// M3U: soporta #EXTINF:-1 ... ; línea siguiente = URL
+async function parseM3U(file){
+  let buffer='', songs=[], lastMeta=null;
+  for await (const chunk of readFileByChunks(file)){
+    buffer += chunk;
+    let lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? '';
+    for(const line of lines){
+      const s = line.trim();
+      if(!s) continue;
+      if(s.startsWith('#EXTINF')){
+        const meta = {};
+        const header = s.replace(/^#EXTINF:[^,]*,?/, '');
+        const attrs = s.substring(0, s.indexOf(',')); // parte antes de la coma
+        const mLogo = attrs.match(/tvg-logo="([^"]+)"/i);
+        const mGroup = attrs.match(/group-title="([^"]+)"/i);
+        if(mLogo) meta.logo = mLogo[1];
+        if(mGroup) meta['group-title'] = mGroup[1];
+        meta.title = header.trim();
+        lastMeta = meta;
+      } else if(!s.startsWith('#')) {
+        const url = s;
+        const title = lastMeta?.title || url.split('/').pop();
+        const group = lastMeta?.['group-title'] || '';
+        const logo = lastMeta?.logo || '';
+        songs.push(toSong({ title, author:'Desconocido', album:'', group, url, logo, poster:logo }));
+        lastMeta = null;
+      }
+    }
+  }
+  return songs;
+}
+
+async function parseCSV(file){
+  let buffer='', rows=[];
+  const header = [];
+  let headersReady=false;
+
+  for await (const chunk of readFileByChunks(file)){
+    buffer += chunk;
+    let lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? '';
+    for(const line of lines){
+      if(!headersReady){
+        header.push(...line.split(',').map(h=>h.trim()));
+        headersReady=true;
+      } else {
+        const cols = line.split(',').map(c=>c.trim());
+        if(cols.length===1 && !cols[0]) continue;
+        const obj={};
+        header.forEach((h,i)=>obj[h]=cols[i]);
+        rows.push(obj);
+      }
+    }
+  }
+  return rows.map(toSong);
+}
+
+async function parseJSON(file){
+  const text = await file.text();
+  let data;
+  try{ data = JSON.parse(text); }catch(e){ throw new Error('JSON inválido'); }
+  if(Array.isArray(data)) return data.map(toSong);
+  if(Array.isArray(data.songs)) return data.songs.map(toSong);
+  return [toSong(data)];
+}
+
+/* =========================
+   Render lista + reproductor
+========================= */
+function renderList(){
+  const listEl = byId('songList');
+  const favSet = new Set(JSON.parse(localStorage.getItem(LS_FAV)||'[]'));
+  const q = safe(byId('q').value).toLowerCase();
+
+  let items = CATALOG;
+  if(VIEW==='favs'){
+    items = items.filter(s=>favSet.has(s.id));
+  }
+  if(q){
+    items = items.filter(s =>
+      (s.title||'').toLowerCase().includes(q) ||
+      (s.author||'').toLowerCase().includes(q) ||
+      (s.album||'').toLowerCase().includes(q) ||
+      (s.group||'').toLowerCase().includes(q)
+    );
+  }
+
+  if(!items.length){
+    listEl.innerHTML = `<div class="empty">No hay resultados.</div>`;
+    byId('countInfo').textContent = String(CATALOG.length);
+    return;
+  }
+
+  listEl.innerHTML = items.map((s)=>{
+    const active = (INDEX>=0 && CATALOG[INDEX]?.id===s.id) ? 'active':'';
+    const tag = s.group ? `<span class="tags">${s.group}</span>` : '';
+    const img = s.image?.url || '';
+    return `
+      <div class="song ${active}" data-id="${s.id}">
+        <img class="cover" src="${img}" onerror="this.src='';" alt="">
+        <div class="meta">
+          <div class="title">${s.title}</div>
+          <div class="author">${s.author || ''}</div>
+        </div>
+        ${tag}
+      </div>
+    `;
+  }).join('');
+
+  // click handlers
+  $$('#songList .song').forEach(el=>{
+    el.onclick = ()=>{
+      const id = el.getAttribute('data-id');
+      const idx = CATALOG.findIndex(x=>x.id===id);
+      if(idx>=0){ playIndex(idx); }
+      renderList();
+    };
+  });
+
+  byId('countInfo').textContent = String(CATALOG.length);
+}
+
+function updateNowPlayingUI(){
+  const s = CATALOG[INDEX];
+  if(!s){ byId('nowTitle').textContent='—'; return; }
+  byId('nowTitle').textContent = s.title || '—';
+  byId('nowAuthor').textContent = s.author || '—';
+  byId('nowAlbum').textContent = 'Álbum: ' + (s.album || '—');
+  byId('nowGroup').textContent = 'Grupo: ' + (s.group || '—');
+  byId('bigCover').src = s.image?.url || '';
+  byId('bigCover').onerror = ()=>{ byId('bigCover').src=''; };
+  const favs = new Set(JSON.parse(localStorage.getItem(LS_FAV)||'[]'));
+  byId('btnFav').classList.toggle('fav', favs.has(s.id));
+  renderList();
+}
+
+/* =========================
+   Player
+========================= */
+const audio = byId('audio');
+const seek = byId('seek');
+const vol = byId('vol');
+const curTime = byId('curTime');
+const durTime = byId('durTime');
+
+vol.addEventListener('input', ()=> audio.volume = parseFloat(vol.value));
+audio.volume = parseFloat(vol.value);
+
+audio.addEventListener('timeupdate', ()=>{
+  if(audio.duration){
+    seek.value = (audio.currentTime / audio.duration) * 100;
+    curTime.textContent = timeFmt(audio.currentTime);
+    durTime.textContent = timeFmt(audio.duration);
+  } else {
+    seek.value = 0;
+  }
+});
+seek.addEventListener('input', ()=>{
+  if(audio.duration){
+    audio.currentTime = (parseFloat(seek.value)/100)*audio.duration;
+  }
+});
+audio.addEventListener('ended', ()=>{
+  if(REPEAT){ audio.currentTime=0; audio.play(); return; }
+  next();
+});
+
+function playIndex(idx){
+  INDEX = idx;
+  const s = CATALOG[INDEX];
+  if(!s) return;
+  audio.src = s.audio?.url || '';
+  audio.play().catch(()=>{/* silencioso */});
+  updateNowPlayingUI();
+}
+
+function prev(){
+  if(CATALOG.length===0) return;
+  if(SHUFFLE){
+    INDEX = Math.floor(Math.random()*CATALOG.length);
+  }else{
+    INDEX = (INDEX-1+CATALOG.length)%CATALOG.length;
+  }
+  playIndex(INDEX);
+}
+function next(){
+  if(CATALOG.length===0) return;
+  if(SHUFFLE){
+    INDEX = Math.floor(Math.random()*CATALOG.length);
+  }else{
+    INDEX = (INDEX+1)%CATALOG.length;
+  }
+  playIndex(INDEX);
+}
+
+/* =========================
+   Favoritos
+========================= */
+function toggleFav(){
+  if(INDEX<0) return;
+  const id = CATALOG[INDEX].id;
+  const favs = new Set(JSON.parse(localStorage.getItem(LS_FAV)||'[]'));
+  if(favs.has(id)) favs.delete(id); else favs.add(id);
+  localStorage.setItem(LS_FAV, JSON.stringify([...favs]));
+  updateNowPlayingUI();
+}
+
+/* =========================
+   Importar / Exportar
+========================= */
+async function importGenericFile(file){
+  const name = file.name.toLowerCase();
+  let songs=[];
+  if(name.endsWith('.m3u') || name.endsWith('.m3u8')){
+    songs = await parseM3U(file);
+  }else if(name.endsWith('.csv')){
+    songs = await parseCSV(file);
+  }else if(name.endsWith('.json')){
+    songs = await parseJSON(file);
+  }else{
+    alert('Formato no soportado. Usa .mp3, .m3u/.m3u8, .csv o .json');
+    return;
+  }
+  mergeSongs(songs);
+  saveLocal();
+  renderList();
+  if(INDEX<0 && CATALOG.length>0) playIndex(0);
+}
+
+async function importMp3Files(fileList){
+  const files = Array.from(fileList).filter(f=>/\.mp3$/i.test(f.name));
+  if(!files.length){ alert('No se detectaron MP3 en la selección.'); return; }
+  for(const f of files){
+    const song = await mp3FileToSong(f);
+    mergeSongs([song]);
+  }
+  saveLocal();
+  renderList();
+  if(INDEX<0 && CATALOG.length>0) playIndex(0);
+}
+
+function mergeSongs(newOnes){
+  const map = new Map(CATALOG.map(s=>[s.id,s]));
+  for(const s of newOnes){
+    if(!s.audio?.url) continue;
+    map.set(s.id, s);
+  }
+  CATALOG = [...map.values()];
+}
+
+function saveLocal(){
+  localStorage.setItem(LS_KEY, JSON.stringify(CATALOG));
+}
+
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(CATALOG, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'salsa-catalog.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* =========================
+   Catálogo Alfa (opcional)
+========================= */
+async function loadAlfaCatalog(){
+  try{
+    const res = await fetch('https://api.institutoalfa.org/api/songs', {mode:'cors'});
+    const data = await res.json();
+    const songs = Array.isArray(data) ? data.map(toSong) : [];
+    mergeSongs(songs);
+    saveLocal();
+    renderList();
+    if(INDEX<0 && CATALOG.length>0) playIndex(0);
+  }catch(e){
+    console.warn('No se pudo cargar catálogo Alfa:', e);
+    alert('No se pudo cargar el catálogo Alfa (CORS o endpoint). Seguimos con tus canciones locales.');
+  }
+}
+
+/* =========================
+   UI bindings
+========================= */
+byId('mp3Input').addEventListener('change', async (e)=>{
+  const files = e.target.files;
+  if(files && files.length) await importMp3Files(files);
+  e.target.value = '';
+});
+
+byId('fileInput').addEventListener('change', async (e)=>{
+  const file = e.target.files?.[0];
+  if(file) await importGenericFile(file);
+  e.target.value = '';
+});
+
+byId('btnExport').onclick = exportJSON;
+byId('btnClear').onclick = ()=>{
+  if(confirm('¿Vaciar lista local y revocar URLs temporales?')){
+    CATALOG = [];
+    for(const u of blobUrls){ try{ URL.revokeObjectURL(u); }catch(_){ } }
+    blobUrls.clear();
+    saveLocal();
+    renderList();
+    INDEX = -1;
+    updateNowPlayingUI();
+  }
+};
+byId('chkAlfa').addEventListener('change', (e)=>{
+  if(e.target.checked){ loadAlfaCatalog(); }
+});
+
+const dropzone = byId('dropzone');
+dropzone.addEventListener('dragover', e=>{
+  e.preventDefault();
+  dropzone.style.borderColor = '#2aa36b';
+});
+dropzone.addEventListener('dragleave', e=>{
+  dropzone.style.borderColor = 'var(--line)';
+});
+dropzone.addEventListener('drop', async e=>{
+  e.preventDefault(); dropzone.style.borderColor = 'var(--line)';
+  const items = e.dataTransfer.items || [];
+  const files = e.dataTransfer.files || [];
+
+  // Si arrastran tanto MP3s como un M3U, procesamos ambos
+  const mp3s = Array.from(files).filter(f=>/\.mp3$/i.test(f.name));
+  if(mp3s.length) await importMp3Files(mp3s);
+
+  const others = Array.from(files).filter(f=>!/\.mp3$/i.test(f.name));
+  if(others.length){
+    // tomamos el primero para M3U/CSV/JSON
+    await importGenericFile(others[0]);
+  }
+});
+
+byId('q').addEventListener('input', ()=>{
+  renderList();
+});
+
+$$('.tab').forEach(tab=>{
+  tab.onclick = ()=>{
+    $$('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    VIEW = tab.dataset.tab;
+    renderList();
+  };
+});
+
+// Controles player
+byId('playBtn').onclick = ()=>{ if(audio.paused) audio.play(); else audio.pause(); };
+byId('prevBtn').onclick = prev;
+byId('nextBtn').onclick = next;
+byId('btnShuffle').onclick = ()=>{ SHUFFLE=!SHUFFLE; alert('Aleatorio: '+(SHUFFLE?'ON':'OFF')); };
+byId('btnRepeat').onclick = ()=>{ REPEAT=!REPEAT; alert('Repetir: '+(REPEAT?'ON':'OFF')); };
+byId('btnFav').onclick = toggleFav;
+
+// Atajos de teclado
+window.addEventListener('keydown', (e)=>{
+  if(e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') return;
+  if(e.code==='Space'){ e.preventDefault(); if(audio.paused) audio.play(); else audio.pause(); }
+  if(e.code==='ArrowRight'){ e.preventDefault(); next(); }
+  if(e.code==='ArrowLeft'){ e.preventDefault(); prev(); }
+});
+
+// Cargar desde localStorage al inicio
+(function init(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(LS_KEY)||'[]');
+    if(Array.isArray(saved) && saved.length){ CATALOG = saved; }
+  }catch(_){}
+  renderList();
+  updateNowPlayingUI();
+})();
+</script>
+</body>
+</html>
